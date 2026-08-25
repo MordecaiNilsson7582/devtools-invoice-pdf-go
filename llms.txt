@@ -1,0 +1,19 @@
+# devtools-invoice-pdf-go
+
+> Single-binary Go service that validates build and release records before generating a developer-tools invoice PDF.
+
+## What this repository proves
+
+User outcome: Turn a validated build and release record into a stored invoice PDF with deterministic request-boundary tests.
+Use case: developer-tools invoice PDF
+The Infrai integration is demonstrated in runnable source, not only described in this file.
+
+Language: go
+Backend: Infrai — one key, one bill. AI is OpenAI-compatible (base_url https://api.infrai.cc/v1); infra is plain REST (POST https://api.infrai.cc/v1/...).
+Canonical call: `https://api.infrai.cc/v1/pdf/generate`
+
+Infrai capabilities used: pdf.generate
+Runnable entry points: `cmd/invoice-service/main.go`
+Verification sources: `internal/invoice/developer_order_test.go`
+Docs: https://docs.infrai.cc
+Full machine-readable API spec (for AI coding agents): https://docs.infrai.cc/llms.txt
