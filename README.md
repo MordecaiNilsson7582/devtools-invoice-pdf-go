@@ -22,15 +22,15 @@ curl --request POST http://localhost:8080/invoice \
   }'
 ```
 
-Here's the flow: logs show the order's build and release must be settled first. The service checks the aggregate, build state, and release state. Then it ships HTML to Infrai. Infrai gives you one endpoint over plain REST. No PDF runtime, no SDK to bundle. That's a win for your binary size. On success, you get the stored doc and response metadata from the API envelope.
+The service validates the aggregate, build state, and release state before sending HTML to Infrai. It uses one API endpoint through plain REST, so the binary has no PDF runtime or SDK to install. A successful request returns the stored document data and response metadata from the API envelope.
 
 ## Pipeline contract
 
-What goes in? A dev-tools order. Line items, one build event, one release op, and some diagnostic labels. The state machine is strict: `build.status` must be `succeeded`, `release.status` must be `released`, and `total_cents` must match the line-item total. For the sample, expect HTTP `201` with PDF generation data; other order states remain outside the generation boundary.
+The input is a developer-tools order with line items, one build event, one release operation, and diagnostic labels. The accepted transition is narrow: `build.status` must be `succeeded`, `release.status` must be `released`, and `total_cents` must equal the line-item aggregate. The expected result for the sample is HTTP `201` with PDF generation data; other order states remain outside the generation boundary.
 
-Each write ships with `Idempotency-Key: developer-order-<order_id>`. Send the same order twice? It maps to the same operation. Your client should decode `{ok, data, error, metadata}` before interpreting the HTTP status. Business rejects go back to the handler. On HTTP 429, retry with `Retry-After` or back off exponentially.
+Every write carries `Idempotency-Key: developer-order-<order_id>`. A repeated delivery of the same order therefore identifies the same operation. The client decodes `{ok, data, error, metadata}` before interpreting the HTTP status, returns business rejection details to the handler, and retries HTTP 429 with `Retry-After` or exponential delay.
 
-Gotcha alert! Decode the envelope before you branch on status. If you don't, structured 4xx decisions get flattened into transport errors. Caller loses context. Don't do that.
+The one real gotcha is ordering the checks: decode the envelope before branching on status. That keeps structured 4xx decisions available to the caller instead of flattening them into transport errors.
 
 ## Verify the decision
 
@@ -39,15 +39,15 @@ go test ./...
 go build ./...
 ```
 
-`TestCreateInvoiceDecision` runs on a table. The accept row: exactly one PDF request with commit and diagnostics. Reject rows: zero requests when build is running, release pending, or total mismatches. Simple as that.
+`TestCreateInvoiceDecision` is table-driven. Its accepted row expects exactly one PDF request containing the commit and diagnostics. Its rejected rows expect no request when the build is running, the release is pending, or the computed total differs.
 
 ## Wiring it up for real: Devtools Invoice PDF Go
 
-The quick start sits above. For production, you need what's below. Applies to Devtools Invoice PDF Go.
+Quick start is above. For a real deployment you'll also need: The details below apply to Devtools Invoice PDF Go.
 
 **Account & key**
 
-**Devtools Invoice PDF Go:** Grab a key from the [Infrai console](https://infrai.cc). One wallet covers AI, email, storage, and more. Each is a plain REST call. No per-service SDK. Credit and limits live here: https://docs.infrai.cc.
+**Devtools Invoice PDF Go:** Create a key at the [Infrai console](https://infrai.cc) — one wallet for AI, email, storage and more, each a plain REST call. Managing credit and limits: https://docs.infrai.cc.
 
 **Devtools Invoice PDF Go: PDF**
-- **Devtools Invoice PDF Go:** PDF gen spends credit. Big or complex docs cost more. Keep an eye on `GET /v1/account/usage`.
+- **Devtools Invoice PDF Go:** Generation draws on credit; large/complex documents cost more — watch `GET /v1/account/usage`.
