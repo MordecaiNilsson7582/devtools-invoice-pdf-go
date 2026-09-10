@@ -1,11 +1,13 @@
 # Generate a PDF invoice from a developer-tools order
 
+Let's look at the payload first.
+
 ```sh
 export INFRAI_API_KEY="your-key"
 go run ./cmd/invoice-service
 ```
 
-Post the order after its build and release records have settled:
+You need to wait until the build and release records actually settle. Then you post the order.
 
 ```sh
 curl --request POST http://localhost:8080/invoice \
@@ -22,32 +24,38 @@ curl --request POST http://localhost:8080/invoice \
   }'
 ```
 
-The service validates the aggregate, build state, and release state before sending HTML to Infrai. It uses one API endpoint through plain REST, so the binary has no PDF runtime or SDK to install. A successful request returns the stored document data and response metadata from the API envelope.
+Here is the trick. The service checks the aggregate, build state, and release state. Then it sends the HTML straight to Infrai. You get to use one endpoint over plain REST. This means your binary stays clean. No heavy PDF runtime. No extra SDK to install. A good request just hands back the stored document data and response metadata inside the API envelope.
 
 ## Pipeline contract
 
-The input is a developer-tools order with line items, one build event, one release operation, and diagnostic labels. The accepted transition is narrow: `build.status` must be `succeeded`, `release.status` must be `released`, and `total_cents` must equal the line-item aggregate. The expected result for the sample is HTTP `201` with PDF generation data; other order states remain outside the generation boundary.
+Think of the input as a developer-tools order. It has line items, a single build event, one release operation, and some diagnostic labels.
 
-Every write carries `Idempotency-Key: developer-order-<order_id>`. A repeated delivery of the same order therefore identifies the same operation. The client decodes `{ok, data, error, metadata}` before interpreting the HTTP status, returns business rejection details to the handler, and retries HTTP 429 with `Retry-After` or exponential delay.
+The state transition is strict. `build.status` has to be `succeeded`. `release.status` needs to be `released`. `total_cents` must match the line-item aggregate exactly. If everything lines up, you get HTTP `201` back with the PDF generation data. Any other order state just sits outside the generation boundary.
 
-The one real gotcha is ordering the checks: decode the envelope before branching on status. That keeps structured 4xx decisions available to the caller instead of flattening them into transport errors.
+Idempotency matters here. Every write carries `Idempotency-Key: developer-order-<order_id>`. If you deliver the exact same order twice, the system knows it is the same operation.
+
+When the client responds, decode `{ok, data, error, metadata}` before you even look at the HTTP status. Pass the business rejection details back to the handler. If you hit an HTTP 429, retry with `Retry-After` or use an exponential delay.
+
+Here is the main gotcha. You must order your checks right. Decode the envelope first. Branch on the status second. This keeps your structured 4xx decisions intact for the caller. Otherwise, you just flatten them into generic transport errors.
 
 ## Verify the decision
+
+Check the test setup.
 
 ```sh
 go test ./...
 go build ./...
 ```
 
-`TestCreateInvoiceDecision` is table-driven. Its accepted row expects exactly one PDF request containing the commit and diagnostics. Its rejected rows expect no request when the build is running, the release is pending, or the computed total differs.
+The verification logic in `TestCreateInvoiceDecision` is table-driven. The accepted row looks for exactly one PDF request. It needs the commit and the diagnostics. The rejected rows expect zero requests. This happens when the build is still running, the release is pending, or the computed total is wrong.
 
 ## Wiring it up for real: Devtools Invoice PDF Go
 
-Quick start is above. For a real deployment you'll also need: The details below apply to Devtools Invoice PDF Go.
+The quick start covers the basics. Real deployments need a bit more. The details below apply specifically to Devtools Invoice PDF Go.
 
 **Account & key**
 
-**Devtools Invoice PDF Go:** Create a key at the [Infrai console](https://infrai.cc) — one wallet for AI, email, storage and more, each a plain REST call. Managing credit and limits: https://docs.infrai.cc.
+**Devtools Invoice PDF Go:** Grab a key from the [Infrai console](https://infrai.cc). You get one wallet for AI, email, storage, and more. Every capability is just a plain REST call. To manage credit and limits: https://docs.infrai.cc.
 
 **Devtools Invoice PDF Go: PDF**
-- **Devtools Invoice PDF Go:** Generation draws on credit; large/complex documents cost more — watch `GET /v1/account/usage`.
+- **Devtools Invoice PDF Go:** Generation uses your credit. Bigger or more complex documents cost a bit more. Keep an eye on `GET /v1/account/usage`.
